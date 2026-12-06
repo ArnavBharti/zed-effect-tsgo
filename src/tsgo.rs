@@ -206,10 +206,10 @@ impl EffectTsgoExtension {
             );
 
             let result = zed::npm_install_package(PACKAGE_NAME, &target_version);
-            if let Err(error) = result {
-                if !self.binary_exists() {
-                    return Err(error);
-                }
+            if let Err(error) = result
+                && !self.binary_exists()
+            {
+                return Err(error);
             }
         }
 
@@ -263,15 +263,42 @@ impl EffectTsgoExtension {
         Ok(binary_path.to_string_lossy().to_string())
     }
 
+    fn project_binary_path(worktree: &zed::Worktree) -> Option<String> {
+        let platform_package = Self::get_platform_package_name().ok()?;
+        let package_dir = format!("node_modules/{}", platform_package);
+        worktree
+            .read_text_file(&format!("{}/package.json", package_dir))
+            .ok()?;
+
+        let (platform, _) = zed::current_platform();
+        let binary_name = match platform {
+            zed::Os::Windows => "tsc.exe",
+            _ => "tsc",
+        };
+
+        let path = PathBuf::from(worktree.root_path())
+            .join(package_dir)
+            .join("lib")
+            .join(binary_name);
+        Some(path.to_string_lossy().to_string())
+    }
+
     fn binary_path(
         &mut self,
         id: &LanguageServerId,
+        worktree: &zed::Worktree,
         settings: &EffectTsgoSettings,
     ) -> Result<String> {
         self.invalidate_cache_if_settings_changed(settings);
 
         if let Some(binary_path) = settings.binary_path.as_deref() {
             return Self::resolve_configured_binary_path(binary_path);
+        }
+
+        if settings.package_version.is_none()
+            && let Some(binary_path) = Self::project_binary_path(worktree)
+        {
+            return Ok(binary_path);
         }
 
         self.installed_binary_path(id, settings.package_version.as_deref())
@@ -300,10 +327,10 @@ impl zed::Extension for EffectTsgoExtension {
 
         let settings = lsp_settings
             .as_ref()
-            .map(|s| EffectTsgoSettings::from_lsp_settings(s))
+            .map(EffectTsgoSettings::from_lsp_settings)
             .unwrap_or_default();
 
-        let executable_path = self.binary_path(language_server_id, &settings)?;
+        let executable_path = self.binary_path(language_server_id, worktree, &settings)?;
 
         Ok(zed::Command {
             command: executable_path,

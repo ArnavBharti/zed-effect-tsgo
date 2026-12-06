@@ -106,7 +106,8 @@ The extension resolves the server binary in this order:
 
 1. `lsp.effect-tsgo.binary.path`
 2. `lsp.effect-tsgo.settings.package_version`
-3. latest `@effect/tsgo` from npm
+3. the project's own `@effect/tsgo` (`node_modules/@effect/tsgo-<os>-<arch>/lib/tsc` in the worktree root), so the editor runs the exact version from your lockfile with no download
+4. latest `@effect/tsgo` from npm
 
 Important: the shipped executable is now `tsc` (matching TypeScript-Go upstream). Older `@effect/tsgo` packages still ship `tsgo`; this extension accepts either. Prefer the real native binary, not the `effect-tsgo` CLI name.
 
